@@ -11,7 +11,6 @@ st.set_page_config(page_title="AI Quant & MQL5 Brain", layout="wide")
 st.title("🧠 AI Quant & MQL5 Studio")
 st.caption("Giải mã Passview/Video • Viết & Kiểm lỗi EA MQL5 • Tìm File .SET theo yêu cầu")
 
-# --- SIDEBAR CẤU HÌNH ---
 with st.sidebar:
     st.header("⚙️ Cấu hình Não bộ")
     env_key = os.environ.get("GEMINI_API_KEY", "")
@@ -29,15 +28,11 @@ with st.sidebar:
     )
     max_frames = st.slider("Số khung hình cắt từ Video", min_value=4, max_value=20, value=10)
 
-# --- 2 CHẾ ĐỘ CHÍNH ---
 mode_decode, mode_set = st.tabs([
     "🔬 1. Giải mã Passview / Video & Viết EA",
     "🎯 2. Tìm & Tạo File .SET theo yêu cầu"
 ])
 
-# ==========================================================
-# TAB 1: GIẢI MÃ PASSVIEW / VIDEO -> CODE MQL5
-# ==========================================================
 with mode_decode:
     col1, col2 = st.columns(2)
     with col1:
@@ -125,9 +120,6 @@ with mode_decode:
             if extracted_images:
                 st.image(extracted_images[:6], width=260)
 
-# ==========================================================
-# TAB 2: TÌM & TẠO FILE .SET THEO YÊU CẦU
-# ==========================================================
 with mode_set:
     st.subheader("🎯 Thiết kế & Tối ưu Bộ thông số (.SET) theo Vốn và Rủi ro")
     st.write("Tải lên file `.set` mặc định hoặc file `.mq5` của bot (hoặc dán danh sách Input), AI sẽ tính toán bộ Set chuẩn theo đúng số vốn của bạn.")
