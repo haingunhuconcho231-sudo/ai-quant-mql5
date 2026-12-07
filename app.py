@@ -1,7 +1,1 @@
-streamlit
-google-genai
-pandas
-beautifulsoup4
-lxml
-opencv-python-headless
-pillow
+https://github.com/haingunhuconcho231-sudo/ai-quant-mql5/edit/main/app.py
