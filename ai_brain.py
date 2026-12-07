@@ -3,18 +3,45 @@ from google import genai
 from google.genai import types
 
 
-def _call_gemini(client: genai.Client, model_name: str, contents, temperature: float = 0.2, use_thinking: bool = True) -> str:
-    try:
-        cfg = types.GenerateContentConfig(
-            temperature=temperature,
-            thinking_config=types.ThinkingConfig(thinking_budget=4096) if use_thinking else None,
-        )
-        res = client.models.generate_content(model=model_name, contents=contents, config=cfg)
-        return res.text or ""
-    except Exception:
-        cfg = types.GenerateContentConfig(temperature=temperature)
-        res = client.models.generate_content(model=model_name, contents=contents, config=cfg)
-        return res.text or ""
+def _build_clients(api_key: str) -> list:
+    clean_key = api_key.strip().strip('"').strip("'")
+    if clean_key.startswith("AQ."):
+        return [
+            genai.Client(vertexai=True, api_key=clean_key),
+            genai.Client(api_key=clean_key),
+        ]
+    return [genai.Client(api_key=clean_key)]
+
+
+def _call_gemini(api_key: str, model_name: str, contents, temperature: float = 0.2, use_thinking: bool = True) -> str:
+    clients = _build_clients(api_key)
+    fallback_models = []
+    for m in [model_name, "gemini-2.5-flash", "gemini-2.5-pro"]:
+        if m not in fallback_models:
+            fallback_models.append(m)
+
+    last_err = None
+    for client in clients:
+        for m in fallback_models:
+            try:
+                cfg = types.GenerateContentConfig(
+                    temperature=temperature,
+                    thinking_config=types.ThinkingConfig(thinking_budget=4096) if use_thinking else None,
+                )
+                res = client.models.generate_content(model=m, contents=contents, config=cfg)
+                return res.text or ""
+            except Exception as e:
+                last_err = e
+                err_str = str(e).lower()
+                if "thinking" in err_str:
+                    try:
+                        cfg = types.GenerateContentConfig(temperature=temperature)
+                        res = client.models.generate_content(model=m, contents=contents, config=cfg)
+                        return res.text or ""
+                    except Exception as e2:
+                        last_err = e2
+                continue
+    raise last_err
 
 
 def run_3_tier_brain(
@@ -25,8 +52,6 @@ def run_3_tier_brain(
     user_notes: str,
     status_callback=None,
 ) -> dict:
-    client = genai.Client(api_key=api_key)
-
     template_code = ""
     if os.path.exists("mql5_template.mq5"):
         with open("mql5_template.mq5", "r", encoding="utf-8", errors="ignore") as f:
@@ -55,7 +80,7 @@ Hãy trình bày chi tiết:
     if images:
         contents_t1.extend(images)
 
-    draft_spec = _call_gemini(client, model_name, contents_t1, temperature=0.25, use_thinking=True)
+    draft_spec = _call_gemini(api_key, model_name, contents_t1, temperature=0.25, use_thinking=True)
 
     if status_callback:
         status_callback("Tầng 2/4: Giám đốc Kiểm toán đang phản biện & bịt lỗ hổng giả thuyết...")
@@ -74,7 +99,7 @@ NHIỆM VỤ:
 1. Chỉ ra các điểm Tầng 1 đang đoán mò hoặc mâu thuẫn với số liệu.
 2. Chốt lại **BẢN ĐẶC TẢ THUẬT TOÁN CHUẨN XÁC NHẤT (FINAL SPEC)** bằng tiếng Việt rõ ràng, kèm bảng tham số Input đề xuất.
 """
-    verified_spec = _call_gemini(client, model_name, prompt_tier2, temperature=0.15, use_thinking=True)
+    verified_spec = _call_gemini(api_key, model_name, prompt_tier2, temperature=0.15, use_thinking=True)
 
     if status_callback:
         status_callback("Tầng 3/4: Kiến trúc sư MQL5 đang viết mã nguồn EA hoàn chỉnh...")
@@ -95,7 +120,7 @@ YÊU CẦU KỸ THUẬT BẮT BUỘC:
 - Xử lý chuẩn `SymbolInfoDouble`, `NormalizeDouble`, `CopyBuffer` cho các chỉ báo (nếu dùng) và kiểm tra lỗi handle.
 - Chỉ xuất mã nguồn MQL5 đầy đủ trong khối ```mql5 ... ```, không viết tắt `// TODO`.
 """
-    raw_mql5 = _call_gemini(client, model_name, prompt_tier3, temperature=0.15, use_thinking=True)
+    raw_mql5 = _call_gemini(api_key, model_name, prompt_tier3, temperature=0.15, use_thinking=True)
 
     if status_callback:
         status_callback("Tầng 4/4: Chuyên gia kiểm thử đang soi lỗi biên dịch MQL5...")
@@ -111,7 +136,7 @@ NHIỆM VỤ:
 2. Đảm bảo logic nhồi lệnh / đóng rổ lệnh hoạt động trơn tru trên tài khoản Hedging và Netting.
 3. Xuất ra phiên bản code MQL5 SẠCH LỖI CUỐI CÙNG nằm gọn trong khối ```mql5 ... ``` kèm hướng dẫn ngắn gọn cách cài đặt và chạy Strategy Tester trên MT5.
 """
-    final_output = _call_gemini(client, model_name, prompt_tier4, temperature=0.1, use_thinking=False)
+    final_output = _call_gemini(api_key, model_name, prompt_tier4, temperature=0.1, use_thinking=False)
 
     return {
         "strategy_spec": verified_spec,
@@ -129,8 +154,6 @@ def generate_bot_set(
     risk_style: str,
     custom_req: str,
 ) -> str:
-    client = genai.Client(api_key=api_key)
-
     prompt = f"""
 Bạn là Chuyên gia Quản trị Rủi ro & Tối ưu Tham số EA (Quant Risk & Optimization Specialist).
 Hãy thiết kế bộ file cấu hình `.SET` chuẩn MetaTrader 5 theo thông số thực tế sau:
@@ -148,4 +171,4 @@ YÊU CẦU ĐẦU RA:
 1. **Bảng tính toán chịu giá & rủi ro:** Tính rõ với số vốn ${capital:,.2f}, lot khởi điểm bao nhiêu, nếu bot nhồi 5–8 tầng thì chịu được biên độ chạy bao nhiêu giá/pip của {symbol} trước khi chạm ngưỡng Drawdown cho phép.
 2. **File cấu hình `.SET` chuẩn MT5:** Đặt toàn bộ nội dung file `.set` (định dạng `TenThamSo=GiaTri`) bên trong khối ```ini ... ``` để người dùng tải về nạp thẳng vào MT5.
 """
-    return _call_gemini(client, model_name, prompt, temperature=0.2, use_thinking=True)
+    return _call_gemini(api_key, model_name, prompt, temperature=0.2, use_thinking=True)
